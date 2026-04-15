@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Modi Fly - Zero Effort Edition</title>
+    <style>
+        body { margin: 0; background: #222; color: white; font-family: 'Segoe UI', sans-serif; text-align: center; overflow: hidden;}
+        
+        /* Setup Screen UI */
+        #setup-screen { padding: 20px; display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; height: 100vh; background: #111; overflow-y: auto;}
+        .file-input-group { background: #333; padding: 15px; border-radius: 10px; width: 90%; max-width: 350px; text-align: left;}
+        .file-input-group label { display: block; margin-bottom: 8px; font-weight: bold; color: #ff9933;}
+        .file-input-group input { width: 100%; color: #fff;}
+        .file-btn { background: #ff9933; color: white; padding: 15px 30px; border-radius: 5px; cursor: pointer; border: none; font-size: 18px; font-weight: bold; box-shadow: 0 4px #cc7a29;}
+        .file-btn:active { transform: translateY(3px); box-shadow: none;}
+        
+        /* Game Screen UI */
+        #game-container { display: none; position: relative; height: 100vh; width: 100vw; justify-content: center; align-items: center; background: #000;}
+        canvas { background: #4ec0ca; border: 3px solid #fff; max-width: 100%; max-height: 100%; box-shadow: 0 0 20px rgba(0,0,0,0.5);}
+        #overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #jump-btn { position: fixed; bottom: 20px; width: 80%; max-width: 300px; padding: 15px; background: #138808; color: white; border-radius: 50px; font-size: 24px; font-weight: bold; border: none; z-index: 10; display:none; box-shadow: 0 5px #0a4f04;}
+        #jump-btn:active { transform: translateY(3px); box-shadow: none;}
+    </style>
+</head>
+<body>
+
+    <div id="setup-screen">
+        <h1 style="color: #ff9933; margin:0;">🛠️ Game Setup</h1>
+        <p style="margin: 0; font-size: 14px; color:#ccc;">Bas yahan se apni files select karo, aur game tayyar!</p>
+        
+        <div class="file-input-group">
+            <label>1. Modi ji (Player Image):</label>
+            <input type="file" id="img-modi" accept="image/*">
+        </div>
+        <div class="file-input-group">
+            <label>2. Indira Gandhi (Top Pillar):</label>
+            <input type="file" id="img-indira" accept="image/*">
+        </div>
+        <div class="file-input-group">
+            <label>3. Parliament (Bottom Pillar):</label>
+            <input type="file" id="img-parl" accept="image/*">
+        </div>
+        <div class="file-input-group">
+            <label>4. 'Aag' (Jump Sound):</label>
+            <input type="file" id="snd-aag" accept="audio/*">
+        </div>
+        <div class="file-input-group">
+            <label>5. 'Lavadena' (Die Sound):</label>
+            <input type="file" id="snd-die" accept="audio/*">
+        </div>
+
+        <button class="file-btn" onclick="buildGame()">🚀 BUILD GAME</button>
+        <p id="error-msg" style="color: #ff4d4d; display: none; font-weight:bold;">Bhai, kam se kam 3 photos toh select kar lo!</p>
+    </div>
+
+    <div id="game-container">
+        <div style="position:absolute; top:20px; font-size:40px; font-weight:bold; color:#138808; z-index:5; text-shadow: 2px 2px white;" id="score-display">0</div>
+        <canvas id="ctx"></canvas>
+        <div id="overlay">
+            <h1 id="title" style="color: white; font-size: 40px;">MODI FLY</h1>
+            <button class="file-btn" onclick="startGame()">START GAME</button>
+            <p style="margin-top: 15px; color: #aaa; letter-spacing: 2px;">CREATED BY AVINASH</p>
+        </div>
+    </div>
+    
+    <button id="jump-btn" onmousedown="handleJump()" ontouchstart="handleJump()">JUMP!</button>
+
+    <script>
+        const canvas = document.getElementById('ctx');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 360; canvas.height = 600;
+
+        let imgModi = new Image();
+        let imgIndira = new Image();
+        let imgParl = new Image();
+        let sfxAag = new Audio();
+        let sfxDie = new Audio();
+
+        // 1. UPLOAD SYSTEM (Jugaad)
+        function buildGame() {
+            const fModi = document.getElementById('img-modi').files[0];
+            const fIndira = document.getElementById('img-indira').files[0];
+            const fParl = document.getElementById('img-parl').files[0];
+            const fAag = document.getElementById('snd-aag').files[0];
+            const fDie = document.getElementById('snd-die').files[0];
+
+            if(!fModi || !fIndira || !fParl) {
+                document.getElementById('error-msg').style.display = 'block';
+                return;
+            }
+
+            // Convert local files to browser URLs instantly
+            imgModi.src = URL.createObjectURL(fModi);
+            imgIndira.src = URL.createObjectURL(fIndira);
+            imgParl.src = URL.createObjectURL(fParl);
+            
+            if(fAag) sfxAag.src = URL.createObjectURL(fAag);
+            if(fDie) sfxDie.src = URL.createObjectURL(fDie);
+
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('game-container').style.display = 'flex';
+        }
+
+        // 2. GAME LOGIC
+        let bird, pipes, score, gameActive = false, frame = 0;
+
+        function startGame() {
+            bird = { x: 50, y: 250, w: 45, h: 45, v: 0, g: 0.25, jump: -6 };
+            pipes = []; score = 0; frame = 0; gameActive = true;
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('jump-btn').style.display = 'block';
+            document.getElementById('score-display').innerText = score;
+            loop();
+        }
+
+        function handleJump() { 
+            if (!gameActive) return;
+            bird.v = bird.jump; 
+            sfxAag.currentTime = 0; 
+            sfxAag.play().catch(()=>{}); 
+        }
+
+        function createPipe() {
+            const gap = 170; const minH = 50;
+            const topH = Math.random() * (canvas.height - gap - (minH * 2)) + minH;
+            pipes.push({ x: canvas.width, top: topH, bot: canvas.height - topH - gap });
+        }
+
+        function loop() {
+            if (!gameActive) return;
+            bird.v += bird.g; bird.y += bird.v; frame++;
+            if (frame % 90 === 0) createPipe();
+
+            pipes.forEach((p, i) => {
+                p.x -= 2.5; // Speed
+                if (p.x + 60 < 0) { pipes.splice(i, 1); score++; document.getElementById('score-display').innerText = score; }
+                
+                // Hitbox logic (thoda aasan banaya hai)
+                if (bird.x + bird.w - 5 > p.x && bird.x + 5 < p.x + 60) {
+                    if (bird.y + 5 < p.top || bird.y + bird.h - 5 > canvas.height - p.bot) endGame();
+                }
+            });
+
+            if (bird.y + bird.h > canvas.height || bird.y < 0) endGame();
+
+            // Draw Background
+            ctx.fillStyle = "#4ec0ca"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Pipes
+            pipes.forEach(p => {
+                ctx.drawImage(imgIndira, p.x, 0, 60, p.top);
+                ctx.drawImage(imgParl, p.x, canvas.height - p.bot, 60, p.bot);
+            });
+            
+            // Draw Player
+            ctx.drawImage(imgModi, bird.x, bird.y, bird.w, bird.h);
+            
+            requestAnimationFrame(loop);
+        }
+
+        function endGame() {
+            gameActive = false;
+            sfxDie.play().catch(()=>{});
+            document.getElementById('title').innerText = "GAME OVER";
+            document.getElementById('overlay').style.display = 'flex';
+            document.getElementById('jump-btn').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
